@@ -28,6 +28,16 @@ interface ContactNotificationPayload {
   reference: string;
 }
 
+interface ReservationNotificationPayload {
+  name: string;
+  email: string;
+  phone: string;
+  vehicleName: string;
+  amount: number;
+  reference: string;
+  provider: string;
+}
+
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FROM_EMAIL = process.env.FROM_EMAIL || "Acceleron Autos <onboarding@resend.dev>";
 const STAFF_EMAIL = process.env.STAFF_ALERT_EMAIL || "admin@acceleronautos.com";
@@ -199,5 +209,54 @@ export async function notifyContactSubmission(data: ContactNotificationPayload) 
     subject: `[CONTACT] ${data.topic} from ${data.name}`,
     html: staffHtml,
   });
+}
+
+/**
+ * Send refundable deposit receipt to customer & alert dealership staff.
+ */
+export async function notifyReservationConfirmed(
+  data: ReservationNotificationPayload,
+) {
+  const customerHtml = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #171a1f; line-height: 1.6;">
+      <div style="border-bottom: 2px solid #ff4d2e; padding-bottom: 16px; margin-bottom: 24px;">
+        <h2 style="color: #ff4d2e; margin: 0;">Acceleron Autos</h2>
+        <p style="color: #565b64; margin: 4px 0 0 0; font-size: 14px;">Vehicle Reservation Receipt · Manchester</p>
+      </div>
+      <h3 style="font-size: 20px; margin-top: 0;">Vehicle Reserved, ${data.name}!</h3>
+      <p>Your £${data.amount} refundable deposit has been confirmed. The <strong>${data.vehicleName}</strong> is now held exclusively for you for 48 hours.</p>
+      <div style="background-color: #f5f4f0; border-radius: 12px; padding: 18px; margin: 20px 0;">
+        <p style="margin: 0 0 8px 0;"><strong>Reservation Reference:</strong> <span style="color: #ff4d2e; font-weight: bold;">${data.reference}</span></p>
+        <p style="margin: 0 0 8px 0;"><strong>Deposit Paid:</strong> £${data.amount} (100% refundable)</p>
+        <p style="margin: 0 0 8px 0;"><strong>Payment Method:</strong> ${data.provider}</p>
+        <p style="margin: 0;"><strong>Showroom:</strong> ${site.address.line1}, ${site.address.line2}</p>
+      </div>
+      <p style="font-size: 14px; color: #565b64;">
+        Changed your mind? Your deposit is fully refundable if you choose not to proceed after inspecting or test-driving the vehicle. Call us on <a href="${site.phoneHref}" style="color: #ff4d2e;">${site.phoneDisplay}</a>.
+      </p>
+    </div>
+  `;
+
+  const staffHtml = `
+    <div style="font-family: sans-serif; padding: 20px; line-height: 1.5;">
+      <h3 style="color: #0e7a46; margin-top: 0;">💳 Reservation Deposit Confirmed: ${data.reference}</h3>
+      <p><strong>Vehicle:</strong> ${data.vehicleName} (Status automatically set to <em>reserved</em>)</p>
+      <p><strong>Deposit:</strong> £${data.amount} via ${data.provider}</p>
+      <p><strong>Customer:</strong> ${data.name} (${data.email} · ${data.phone})</p>
+    </div>
+  `;
+
+  await Promise.allSettled([
+    sendEmail({
+      to: data.email,
+      subject: `Reservation Confirmed: ${data.vehicleName} (${data.reference})`,
+      html: customerHtml,
+    }),
+    sendEmail({
+      to: STAFF_EMAIL,
+      subject: `[RESERVATION] £${data.amount} deposit on ${data.vehicleName} - ${data.name}`,
+      html: staffHtml,
+    }),
+  ]);
 }
 
